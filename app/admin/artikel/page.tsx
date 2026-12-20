@@ -4,10 +4,14 @@ import {
   ChangeEvent,
   FormEvent,
   useEffect,
+  useMemo,
+  useRef,
   useState,
 } from "react";
 
 import AdminSidebar from "@/components/AdminSidebar";
+import RichTextEditor from "@/components/RichTextEditor";
+import { toEditorHtml } from "@/lib/articleContent";
 import { supabase } from "@/lib/supabase";
 
 type Article = {
@@ -23,6 +27,8 @@ type Article = {
   dibuat_pada?: string;
   diperbarui_pada?: string;
 };
+
+type StatusFilter = "Semua" | "Aktif" | "Nonaktif";
 
 const categories = [
   "Perusahaan",
@@ -46,6 +52,8 @@ const categories = [
 ];
 
 const ARTICLE_BUCKET = "artikel";
+
+const PAGE_SIZE_OPTIONS = [5, 10, 20];
 
 export default function AdminArtikel() {
   const [articles, setArticles] = useState<Article[]>([]);
@@ -72,6 +80,18 @@ export default function AdminArtikel() {
   const [messageType, setMessageType] = useState<
     "success" | "error"
   >("success");
+
+  // =========================
+  // SEARCH + FILTER + PAGINATION STATE
+  // =========================
+  const [searchQuery, setSearchQuery] = useState("");
+  const [filterStatus, setFilterStatus] =
+    useState<StatusFilter>("Semua");
+  const [filterKategori, setFilterKategori] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(5);
+
+  const listRef = useRef<HTMLDivElement | null>(null);
 
   // =========================
   // LOAD DATA
@@ -390,7 +410,7 @@ export default function AdminArtikel() {
     setKategori(article.kategori);
     setTanggal(article.tanggal);
     setRingkasan(article.ringkasan);
-    setIsi(article.isi);
+    setIsi(toEditorHtml(article.isi));
 
     setGambarUrl(article.gambar_url || "");
     setGambarPreview(article.gambar_url || "");
@@ -502,6 +522,128 @@ export default function AdminArtikel() {
         "error"
       );
     }
+  };
+
+  // =========================
+  // SEARCH + FILTER HANDLERS
+  // =========================
+  const handleSearchChange = (value: string) => {
+    setSearchQuery(value);
+    setCurrentPage(1);
+  };
+
+  const handleFilterStatusChange = (value: StatusFilter) => {
+    setFilterStatus(value);
+    setCurrentPage(1);
+  };
+
+  const handleFilterKategoriChange = (value: string) => {
+    setFilterKategori(value);
+    setCurrentPage(1);
+  };
+
+  const handleItemsPerPageChange = (value: number) => {
+    setItemsPerPage(value);
+    setCurrentPage(1);
+  };
+
+  const resetFilters = () => {
+    setSearchQuery("");
+    setFilterStatus("Semua");
+    setFilterKategori("");
+    setCurrentPage(1);
+  };
+
+  const hasActiveFilter =
+    searchQuery.trim() !== "" ||
+    filterStatus !== "Semua" ||
+    filterKategori !== "";
+
+  // =========================
+  // FILTERED + PAGINATED DATA
+  // =========================
+  const filteredArticles = useMemo(() => {
+    const keyword = searchQuery.trim().toLowerCase();
+
+    return articles.filter((article) => {
+      const matchStatus =
+        filterStatus === "Semua" ||
+        article.status === filterStatus;
+
+      const matchKategori =
+        !filterKategori ||
+        article.kategori === filterKategori;
+
+      const matchSearch =
+        !keyword ||
+        article.judul.toLowerCase().includes(keyword) ||
+        article.kategori.toLowerCase().includes(keyword) ||
+        article.ringkasan.toLowerCase().includes(keyword) ||
+        article.tanggal.toLowerCase().includes(keyword);
+
+      return matchStatus && matchKategori && matchSearch;
+    });
+  }, [articles, searchQuery, filterStatus, filterKategori]);
+
+  const totalFiltered = filteredArticles.length;
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(totalFiltered / itemsPerPage)
+  );
+
+  // Pastikan halaman tidak melebihi total (misal setelah hapus data)
+  const safePage = Math.min(currentPage, totalPages);
+
+  const startIndex = (safePage - 1) * itemsPerPage;
+  const endIndex = Math.min(
+    startIndex + itemsPerPage,
+    totalFiltered
+  );
+
+  const paginatedArticles = filteredArticles.slice(
+    startIndex,
+    endIndex
+  );
+
+  useEffect(() => {
+    if (currentPage !== safePage) {
+      setCurrentPage(safePage);
+    }
+  }, [currentPage, safePage]);
+
+  const goToPage = (page: number) => {
+    const target = Math.min(Math.max(1, page), totalPages);
+    setCurrentPage(target);
+
+    listRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  };
+
+  // Nomor halaman dengan titik-titik, contoh: 1 ... 4 5 6 ... 12
+  const getPageNumbers = (): (number | "...")[] => {
+    if (totalPages <= 7) {
+      return Array.from({ length: totalPages }, (_, i) => i + 1);
+    }
+
+    const pages: (number | "...")[] = [1];
+
+    const left = Math.max(2, safePage - 1);
+    const right = Math.min(totalPages - 1, safePage + 1);
+
+    if (left > 2) pages.push("...");
+
+    for (let i = left; i <= right; i++) {
+      pages.push(i);
+    }
+
+    if (right < totalPages - 1) pages.push("...");
+
+    pages.push(totalPages);
+
+    return pages;
   };
 
   // =========================
@@ -865,14 +1007,10 @@ export default function AdminArtikel() {
                     Isi Artikel
                   </label>
 
-                  <textarea
+                  <RichTextEditor
                     value={isi}
-                    onChange={(e) =>
-                      setIsi(e.target.value)
-                    }
-                    placeholder="Masukkan isi artikel"
-                    rows={8}
-                    className="w-full px-4 py-3 border border-gray-200 rounded-lg text-sm outline-none resize-y focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition"
+                    onChange={setIsi}
+                    placeholder="Tulis isi artikel di sini..."
                   />
                 </div>
 
@@ -941,7 +1079,10 @@ export default function AdminArtikel() {
           )}
 
           {/* ARTICLE LIST */}
-          <div className="bg-white border border-gray-200 rounded-2xl shadow-sm overflow-hidden">
+          <div
+            ref={listRef}
+            className="bg-white border border-gray-200 rounded-2xl shadow-sm overflow-hidden scroll-mt-6"
+          >
             <div className="px-6 py-5 border-b border-gray-100">
               <p className="text-xs font-bold tracking-wider text-blue-700 uppercase">
                 Data Artikel
@@ -950,6 +1091,109 @@ export default function AdminArtikel() {
               <h3 className="mt-1 text-lg font-bold text-blue-950">
                 Daftar Artikel
               </h3>
+            </div>
+
+            {/* SEARCH + FILTER BAR */}
+            <div className="px-6 py-4 border-b border-gray-100 bg-gray-50/60 space-y-3">
+              <div className="grid grid-cols-1 lg:grid-cols-[1fr_180px_200px] gap-3">
+                {/* SEARCH */}
+                <div className="relative">
+                  <svg
+                    className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                  >
+                    <circle cx="11" cy="11" r="7" />
+                    <path
+                      strokeLinecap="round"
+                      d="M21 21l-4.3-4.3"
+                    />
+                  </svg>
+
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) =>
+                      handleSearchChange(e.target.value)
+                    }
+                    placeholder="Cari judul, kategori, atau ringkasan..."
+                    className="w-full pl-10 pr-10 py-2.5 border border-gray-200 rounded-lg text-sm outline-none bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition"
+                  />
+
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => handleSearchChange("")}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 flex items-center justify-center transition"
+                      aria-label="Hapus pencarian"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+
+                {/* STATUS FILTER */}
+                <select
+                  value={filterStatus}
+                  onChange={(e) =>
+                    handleFilterStatusChange(
+                      e.target.value as StatusFilter
+                    )
+                  }
+                  className="w-full px-3.5 py-2.5 border border-gray-200 rounded-lg text-sm outline-none bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition"
+                >
+                  <option value="Semua">Semua Status</option>
+                  <option value="Aktif">Aktif</option>
+                  <option value="Nonaktif">Nonaktif</option>
+                </select>
+
+                {/* CATEGORY FILTER */}
+                <select
+                  value={filterKategori}
+                  onChange={(e) =>
+                    handleFilterKategoriChange(
+                      e.target.value
+                    )
+                  }
+                  className="w-full px-3.5 py-2.5 border border-gray-200 rounded-lg text-sm outline-none bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition"
+                >
+                  <option value="">Semua Kategori</option>
+
+                  {categories.map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <p className="text-xs text-gray-500">
+                  {loading
+                    ? "Memuat..."
+                    : totalFiltered === 0
+                    ? "Tidak ada artikel yang cocok"
+                    : `Menampilkan ${
+                        startIndex + 1
+                      }–${endIndex} dari ${totalFiltered} artikel${
+                        hasActiveFilter
+                          ? ` (total ${totalArticles})`
+                          : ""
+                      }`}
+                </p>
+
+                {hasActiveFilter && (
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    className="w-fit text-xs font-semibold text-blue-700 hover:text-blue-800 transition"
+                  >
+                    Reset pencarian & filter
+                  </button>
+                )}
+              </div>
             </div>
 
             {loading ? (
@@ -990,9 +1234,44 @@ export default function AdminArtikel() {
                   sini.
                 </p>
               </div>
+            ) : totalFiltered === 0 ? (
+              <div className="px-6 py-16 text-center">
+                <div className="w-14 h-14 mx-auto rounded-full bg-gray-100 flex items-center justify-center">
+                  <svg
+                    className="w-6 h-6 text-gray-400"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                  >
+                    <circle cx="11" cy="11" r="7" />
+                    <path
+                      strokeLinecap="round"
+                      d="M21 21l-4.3-4.3"
+                    />
+                  </svg>
+                </div>
+
+                <h4 className="mt-4 text-base font-bold text-gray-700">
+                  Artikel tidak ditemukan
+                </h4>
+
+                <p className="mt-1 text-sm text-gray-400">
+                  Coba ubah kata kunci atau filter yang
+                  digunakan.
+                </p>
+
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="mt-5 px-4 py-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold transition"
+                >
+                  Reset Pencarian
+                </button>
+              </div>
             ) : (
               <div className="divide-y divide-gray-100">
-                {articles.map((article) => (
+                {paginatedArticles.map((article) => (
                   <div
                     key={article.id}
                     className="p-6 flex flex-col lg:flex-row gap-5"
@@ -1080,6 +1359,89 @@ export default function AdminArtikel() {
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {/* PAGINATION */}
+            {!loading && totalFiltered > 0 && (
+              <div className="px-6 py-4 border-t border-gray-100 bg-gray-50/60 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                {/* PER PAGE */}
+                <div className="flex items-center gap-2 text-xs text-gray-500">
+                  <span>Tampilkan</span>
+
+                  <select
+                    value={itemsPerPage}
+                    onChange={(e) =>
+                      handleItemsPerPageChange(
+                        Number(e.target.value)
+                      )
+                    }
+                    className="px-2.5 py-1.5 border border-gray-200 rounded-lg text-xs outline-none bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition"
+                  >
+                    {PAGE_SIZE_OPTIONS.map((size) => (
+                      <option key={size} value={size}>
+                        {size}
+                      </option>
+                    ))}
+                  </select>
+
+                  <span>artikel per halaman</span>
+                </div>
+
+                {/* PAGE BUTTONS */}
+                {totalPages > 1 && (
+                  <nav
+                    className="flex flex-wrap items-center gap-1.5"
+                    aria-label="Navigasi halaman"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => goToPage(safePage - 1)}
+                      disabled={safePage === 1}
+                      className="px-3 py-2 rounded-lg border border-gray-200 bg-white text-xs font-semibold text-gray-600 hover:bg-gray-50 transition disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      ‹ Sebelumnya
+                    </button>
+
+                    {getPageNumbers().map((page, index) =>
+                      page === "..." ? (
+                        <span
+                          key={`dots-${index}`}
+                          className="px-2 text-xs text-gray-400"
+                        >
+                          …
+                        </span>
+                      ) : (
+                        <button
+                          key={page}
+                          type="button"
+                          onClick={() => goToPage(page)}
+                          aria-current={
+                            page === safePage
+                              ? "page"
+                              : undefined
+                          }
+                          className={`min-w-[36px] px-3 py-2 rounded-lg border text-xs font-semibold transition ${
+                            page === safePage
+                              ? "bg-blue-700 border-blue-700 text-white"
+                              : "bg-white border-gray-200 text-gray-600 hover:bg-gray-50"
+                          }`}
+                        >
+                          {page}
+                        </button>
+                      )
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => goToPage(safePage + 1)}
+                      disabled={safePage === totalPages}
+                      className="px-3 py-2 rounded-lg border border-gray-200 bg-white text-xs font-semibold text-gray-600 hover:bg-gray-50 transition disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      Berikutnya ›
+                    </button>
+                  </nav>
+                )}
               </div>
             )}
           </div>

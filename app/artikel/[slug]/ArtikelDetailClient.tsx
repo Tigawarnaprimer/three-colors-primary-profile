@@ -5,7 +5,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-
+import { isHtmlContent } from "@/lib/articleContent";
 export type Article = {
   id: number;
   judul: string;
@@ -309,7 +309,11 @@ export default function ArtikelDetailClient({
     notFound();
   }
 
-  const articleBlocks = parseArticleContent(article.isi || "");
+  const articleContent = article.isi || "";
+const isHtmlArticle = isHtmlContent(articleContent);
+const articleBlocks = isHtmlArticle
+  ? []
+  : parseArticleContent(articleContent);
 
   return (
     <main className="pt-20 bg-white">
@@ -413,53 +417,58 @@ export default function ArtikelDetailClient({
 
              
 {/* CONTENT */}
-<div className="mt-7 text-base md:text-[17px] text-gray-700 leading-7">
-  {articleBlocks.map((block, index) => {
-    if (block.type === "paragraph") {
-      return (
-        <p
-          key={`paragraph-${index}`}
-          className="mb-4 text-left whitespace-normal break-words"
-        >
-          {block.text}
-        </p>
-      );
-    }
-
-    const isNumbered = block.type === "numbered-list";
-    const ListTag = isNumbered ? "ol" : "ul";
-
-    return (
-      <ListTag
-        key={`${block.type}-${index}`}
-        className={`my-5 space-y-4 ${
-          isNumbered ? "list-decimal" : "list-disc"
-        } pl-6 marker:font-semibold marker:text-slate-700`}
-      >
-        {block.items.map((item, itemIndex) => (
-          <li
-            key={itemIndex}
-            className="pl-2 text-left whitespace-normal break-words"
+{isHtmlArticle ? (
+  <div
+    className="article-content mt-7"
+    dangerouslySetInnerHTML={{ __html: articleContent }}
+  />
+) : (
+  <div className="mt-7 text-base md:text-[17px] text-gray-700 leading-7">
+    {articleBlocks.map((block, index) => {
+      if (block.type === "paragraph") {
+        return (
+          <p
+            key={`paragraph-${index}`}
+            className="mb-4 text-left whitespace-normal break-words"
           >
-            <p className="font-semibold text-slate-800 leading-7">
-              {item.title}
-            </p>
+            {block.text}
+          </p>
+        );
+      }
 
-            {item.description.length > 0 && (
-              <div className="mt-1 space-y-1 text-slate-600 leading-7">
-                {item.description.map((description, descriptionIndex) => (
-                  <p key={descriptionIndex}>
-                    {description}
-                  </p>
-                ))}
-              </div>
-            )}
-          </li>
-        ))}
-      </ListTag>
-    );
-  })}
-</div>
+      const isNumbered = block.type === "numbered-list";
+      const ListTag = isNumbered ? "ol" : "ul";
+
+      return (
+        <ListTag
+          key={`${block.type}-${index}`}
+          className={`my-5 space-y-4 ${
+            isNumbered ? "list-decimal" : "list-disc"
+          } pl-6 marker:font-semibold marker:text-slate-700`}
+        >
+          {block.items.map((item, itemIndex) => (
+            <li
+              key={itemIndex}
+              className="pl-2 text-left whitespace-normal break-words"
+            >
+              <p className="font-semibold text-slate-800 leading-7">
+                {item.title}
+              </p>
+
+              {item.description.length > 0 && (
+                <div className="mt-1 space-y-1 text-slate-600 leading-7">
+                  {item.description.map((description, descriptionIndex) => (
+                    <p key={descriptionIndex}>{description}</p>
+                  ))}
+                </div>
+              )}
+            </li>
+          ))}
+        </ListTag>
+      );
+    })}
+  </div>
+)}
 
 
               {/* SHARE ARTICLE */}

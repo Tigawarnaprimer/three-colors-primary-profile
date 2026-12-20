@@ -119,7 +119,7 @@ export default async function VisiMisi() {
         <div className="mx-auto max-w-6xl px-6 lg:px-8">
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             {/* VISI */}
-            <div className="relative overflow-hidden rounded-2xl border border-gray-200 bg-white p-8 shadow-sm md:p-10">
+            <div className="relative overflow-hidden rounded-2xl border border-gray-200 bg-white p-7 shadow-sm md:p-8">
               <div className="absolute right-0 top-0 h-32 w-32 rounded-bl-[100%] bg-blue-50" />
 
               <div className="relative">
@@ -142,7 +142,7 @@ export default async function VisiMisi() {
                 </div>
 
                 <div className="mt-8">
-                  <h2 className="text-2xl font-bold leading-tight text-blue-950 md:text-3xl">
+                  <h2 className="max-w-xl text-xl font-bold leading-snug tracking-tight text-blue-950 md:text-2xl">
                     {visiMisi?.visi || "Visi belum tersedia."}
                   </h2>
 
@@ -180,13 +180,13 @@ export default async function VisiMisi() {
                 </div>
 
                 <div className="mt-8">
-                  <h2 className="text-2xl font-bold leading-tight text-blue-950 md:text-3xl">
-                    {visiMisi?.misi || "Misi belum tersedia."}
-                  </h2>
+                  <h2 className="max-w-xl text-xl font-bold leading-snug tracking-tight text-blue-950 md:text-2xl">
+                  {visiMisi?.misi || "Misi belum tersedia."}
+                </h2>
 
                   <div className="mt-5 h-1 w-10 rounded-full bg-yellow-400" />
 
-                  <p className="mt-5 leading-7 text-gray-600">
+                  <p className="mt-4 max-w-xl text-sm leading-6 text-gray-600 md:text-base md:leading-7">
                     {visiMisi?.misi_deskripsi ||
                       "Deskripsi misi belum tersedia."}
                   </p>
